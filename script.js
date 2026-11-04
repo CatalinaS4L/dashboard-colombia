@@ -1,6 +1,6 @@
-// ==============================================
+// ===============================================
 // 1. ENLACES DIRECTOS A GOOGLE SHEETS COLOMBIA
-// ==============================================
+// ===============================================
 const MONTH_URLS = {
   abril: `https://docs.google.com/spreadsheets/d/e/2PACX-1vSbwofts2AnxV2NWl1ThcGXsXBfnqVPElRlsh_8l8ZcD6aXX2W0spxisqC1HJBFQuUVIF9nbdfAXfe6/pub?gid=1320009300&single=true&output=csv`,
   mayo: `https://docs.google.com/spreadsheets/d/e/2PACX-1vSbwofts2AnxV2NWl1ThcGXsXBfnqVPElRlsh_8l8ZcD6aXX2W0spxisqC1HJBFQuUVIF9nbdfAXfe6/pub?gid=297274494&single=true&output=csv`,
@@ -30,6 +30,7 @@ let onlyRegularPerformers = false;
 let sortState = {
   'agents-table': { column: null, isAsc: true },
   'focus-table': { column: null, isAsc: true },
+  'trainers-table': { column: null, isAsc: true },
   'supervisors-table': { column: null, isAsc: true },
   'coordinators-table': { column: null, isAsc: true },
   'diagnostic-table': { column: null, isAsc: true }
@@ -500,6 +501,8 @@ function handleSort(tableId, columnKey) {
     applyAgentSort('agents-table');
   } else if (tableId === 'focus-table') {
     renderFocusTable(filteredData);
+  } else if (tableId === 'trainers-table') {
+    renderGroupedTable(filteredData, 'TRAINER', '#trainers-table tbody', 'trainers-table');
   } else if (tableId === 'supervisors-table') {
     renderGroupedTable(filteredData, 'SUPERVISOR', '#supervisors-table tbody', 'supervisors-table');
   } else if (tableId === 'coordinators-table') {
