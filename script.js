@@ -28,6 +28,7 @@ let scatterChartInstance = null;
 let onlyCriticalRisk = false; 
 let onlyConsistentGreen = false;
 let onlyRegularPerformers = false;
+let onlyRecurrentAgents = false;
 
 let sortState = {
   'agents-table': { column: null, isAsc: true },
@@ -403,6 +404,7 @@ function resetAllFilters() {
   onlyCriticalRisk = false;
   onlyConsistentGreen = false;
   onlyRegularPerformers = false;
+  onlyRecurrentAgents = false;
   updateFilterButtonsUI();
 
   Object.keys(sortState).forEach(tableId => {
@@ -451,11 +453,35 @@ function hasTwoConsecutiveGreenMonths(agentMonthsData) {
   });
 }
 
+function getRecurrenceStats(agentMonthsData) {
+  const monthKeys = Object.keys(MONTH_URLS); // Orden cronológico: febrero -> noviembre
+  const presentMonths = monthKeys.filter(m => Boolean(agentMonthsData[m]));
+  const totalMonths = presentMonths.length;
+
+  // Calcular racha de últimos meses seguidos contando hacia atrás desde el mes más reciente
+  let consecutiveRecentMonths = 0;
+  for (let i = monthKeys.length - 1; i >= 0; i--) {
+    const m = monthKeys[i];
+    if (agentMonthsData[m]) {
+      consecutiveRecentMonths++;
+    } else {
+      break; // Se rompe la secuencia consecutiva reciente
+    }
+  }
+
+  return {
+    totalMonths,
+    consecutiveRecentMonths,
+    isRecurrent: totalMonths >= 2
+  };
+}
+
 function switchTab(tabName, evt) {
   if (tabName !== 'focus') {
     if (onlyCriticalRisk) toggleCriticalRiskFilter();
     if (onlyConsistentGreen) toggleConsistentGreenFilter();
     if (onlyRegularPerformers) toggleRegularPerformersFilter();
+    if (onlyRecurrentAgents) toggleRecurrentAgentsFilter();
   }
   
   document.querySelectorAll('.tab-button').forEach(btn => btn.classList.remove('active'));
@@ -635,7 +661,11 @@ function renderFocusTable(data) {
 
   const currentSort = sortState['focus-table'] || { column: null, isAsc: true };
 
-  let headerHTML = `<tr><th onclick="handleSort('focus-table', 'PROMOTOR')" style="cursor:pointer;">Agente</th>`;
+  let headerHTML = `<tr>
+    <th onclick="handleSort('focus-table', 'PROMOTOR')" style="cursor:pointer;">Agente</th>
+    <th onclick="handleSort('focus-table', 'TOTAL_MESES')" style="text-align:center; cursor:pointer;" title="Total de meses en los que aparece el promotor (consecutivos o no)">Total Meses</th>
+    <th onclick="handleSort('focus-table', 'RACHA_SEGUIDA')" style="text-align:center; cursor:pointer;" title="Meses consecutivos más recientes sin interrupción">Últ. Meses Seguidos</th>`;
+
   monthsToDisplay.forEach(m => {
     const mesFormatted = m.charAt(0).toUpperCase() + m.slice(1);
     const colCierre = `cierre_${m}`;
@@ -675,13 +705,28 @@ function renderFocusTable(data) {
     });
   });
 
+  // Calcular métricas de reincidencia para cada agente
+  Object.values(fullAgentsMap).forEach(agentObj => {
+    const stats = getRecurrenceStats(agentObj.monthsData);
+    agentObj.totalMonths = stats.totalMonths;
+    agentObj.consecutiveRecentMonths = stats.consecutiveRecentMonths;
+    agentObj.isRecurrent = stats.isRecurrent;
+  });
+
   const agentsMap = {};
   data.forEach(row => {
     const agentName = getRowValue(row, 'PROMOTOR');
     if (!agentName) return;
 
     if (!agentsMap[agentName]) {
-      agentsMap[agentName] = fullAgentsMap[agentName] || { agentName: agentName, monthsData: {}, lastMonthStatus: '' };
+      agentsMap[agentName] = fullAgentsMap[agentName] || {
+        agentName: agentName,
+        monthsData: {},
+        lastMonthStatus: '',
+        totalMonths: 0,
+        consecutiveRecentMonths: 0,
+        isRecurrent: false
+      };
     }
   });
 
@@ -702,6 +747,8 @@ function renderFocusTable(data) {
       !hasLastThreeLowMonths(agent.monthsData) && 
       !hasTwoConsecutiveGreenMonths(agent.monthsData)
     );
+  } else if (onlyRecurrentAgents) {
+    agentsList = agentsList.filter(agent => agent.isRecurrent);
   }
 
   if (agentsList.length === 0) {
@@ -712,8 +759,10 @@ function renderFocusTable(data) {
       emptyMessage = '🌟 No hay ningún Promotor con 2 meses consecutivos en verde (≥ 90%) con los filtros aplicados.';
     } else if (onlyRegularPerformers) {
       emptyMessage = '📊 No hay ningún Promotor en categoría Regular con los filtros aplicados.';
+    } else if (onlyRecurrentAgents) {
+      emptyMessage = '🔁 No hay ningún Promotor reincidente (2 o más meses) con los filtros aplicados.';
     }
-    const totalCols = (monthsToDisplay.length * 2) + 1;
+    const totalCols = (monthsToDisplay.length * 2) + 3;
     tbody.innerHTML = `<tr><td colspan="${totalCols}" style="text-align:center; padding: 20px; font-weight: bold; color: #555;">${emptyMessage}</td></tr>`;
     return;
   }
@@ -729,6 +778,10 @@ function renderFocusTable(data) {
         if (valA < valB) return isAsc ? -1 : 1;
         if (valA > valB) return isAsc ? 1 : -1;
         return 0;
+      } else if (colKey === 'TOTAL_MESES') {
+        return isAsc ? a.totalMonths - b.totalMonths : b.totalMonths - a.totalMonths;
+      } else if (colKey === 'RACHA_SEGUIDA') {
+        return isAsc ? a.consecutiveRecentMonths - b.consecutiveRecentMonths : b.consecutiveRecentMonths - a.consecutiveRecentMonths;
       } else if (colKey.startsWith('cierre_')) {
         const month = colKey.replace('cierre_', '');
         const valA = a.monthsData[month] ? a.monthsData[month].cierre : 0;
@@ -746,7 +799,15 @@ function renderFocusTable(data) {
 
   agentsList.forEach((agent) => {
     const tr = document.createElement('tr');
-    let rowHTML = `<td><strong>${agent.agentName}</strong></td>`;
+
+    const totalBadgeClass = agent.totalMonths >= 3 ? 'streak-high' : (agent.totalMonths === 2 ? 'streak-mid' : 'streak-none');
+    const streakBadgeClass = agent.consecutiveRecentMonths >= 3 ? 'streak-high' : (agent.consecutiveRecentMonths >= 2 ? 'streak-mid' : 'streak-none');
+
+    let rowHTML = `
+      <td><strong>${agent.agentName}</strong></td>
+      <td style="text-align:center;"><span class="recurrence-badge ${totalBadgeClass}">${agent.totalMonths} ${agent.totalMonths === 1 ? 'mes' : 'meses'}</span></td>
+      <td style="text-align:center;"><span class="recurrence-badge ${streakBadgeClass}">${agent.consecutiveRecentMonths} ${agent.consecutiveRecentMonths === 1 ? 'mes' : 'meses'}</span></td>
+    `;
 
     monthsToDisplay.forEach(m => {
       const monthRecord = agent.monthsData[m];
@@ -1110,6 +1171,7 @@ function updateFilterButtonsUI() {
   document.getElementById('btn-critical-risk')?.classList.toggle('active', onlyCriticalRisk);
   document.getElementById('btn-consistent-green')?.classList.toggle('active', onlyConsistentGreen);
   document.getElementById('btn-regular-performers')?.classList.toggle('active', onlyRegularPerformers);
+  document.getElementById('btn-recurrent-agents')?.classList.toggle('active', onlyRecurrentAgents);
 }
 
 function toggleCriticalRiskFilter() {
@@ -1117,6 +1179,7 @@ function toggleCriticalRiskFilter() {
   if (onlyCriticalRisk) {
     onlyConsistentGreen = false;
     onlyRegularPerformers = false;
+    onlyRecurrentAgents = false;
   }
   updateFilterButtonsUI();
   renderAllTables();
@@ -1127,6 +1190,7 @@ function toggleConsistentGreenFilter() {
   if (onlyConsistentGreen) {
     onlyCriticalRisk = false;
     onlyRegularPerformers = false;
+    onlyRecurrentAgents = false;
   }
   updateFilterButtonsUI();
   renderAllTables();
@@ -1137,6 +1201,18 @@ function toggleRegularPerformersFilter() {
   if (onlyRegularPerformers) {
     onlyCriticalRisk = false;
     onlyConsistentGreen = false;
+    onlyRecurrentAgents = false;
+  }
+  updateFilterButtonsUI();
+  renderAllTables();
+}
+
+function toggleRecurrentAgentsFilter() {
+  onlyRecurrentAgents = !onlyRecurrentAgents;
+  if (onlyRecurrentAgents) {
+    onlyCriticalRisk = false;
+    onlyConsistentGreen = false;
+    onlyRegularPerformers = false;
   }
   updateFilterButtonsUI();
   renderAllTables();
@@ -1934,6 +2010,7 @@ async function exportCurrentViewToPDF() {
     if (typeof onlyCriticalRisk !== 'undefined' && onlyCriticalRisk) activeFilters.push('Foco: Riesgo Crítico');
     if (typeof onlyConsistentGreen !== 'undefined' && onlyConsistentGreen) activeFilters.push('Foco: 2 Meses Verde');
     if (typeof onlyRegularPerformers !== 'undefined' && onlyRegularPerformers) activeFilters.push('Foco: Agentes Regulares');
+    if (typeof onlyRecurrentAgents !== 'undefined' && onlyRecurrentAgents) activeFilters.push('Foco: Reincidentes (2+ meses)');
 
     doc.setFontSize(8);
     doc.setTextColor(80);

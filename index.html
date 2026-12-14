@@ -182,7 +182,7 @@
     <section id="tab-focus" class="table-card tab-content active">
       <div class="table-header-flex">
         <h2>Cumplimientos Mensuales</h2>
-        <div class="header-buttons" style="display: flex; gap: 10px;">
+        <div class="header-buttons" style="display: flex; gap: 10px; flex-wrap: wrap;">
           <button id="btn-critical-risk" type="button" class="btn-risk" onclick="toggleCriticalRiskFilter()">
             ⚠️ Mostrar Agentes en Riesgo Crítico
           </button>
@@ -191,6 +191,9 @@
           </button>
           <button id="btn-regular-performers" type="button" class="btn-regular" onclick="toggleRegularPerformersFilter()">
             📊 Mostrar Agentes Regulares
+          </button>
+          <button id="btn-recurrent-agents" type="button" class="btn-recurrent" onclick="toggleRecurrentAgentsFilter()">
+            🔁 Mostrar Reincidentes (2+ meses)
           </button>
         </div>
       </div>
