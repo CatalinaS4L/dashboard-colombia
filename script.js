@@ -472,7 +472,7 @@ function getRecurrenceStats(agentMonthsData) {
   return {
     totalMonths,
     consecutiveRecentMonths,
-    isRecurrent: totalMonths >= 2
+    isRecurrent: consecutiveRecentMonths >= 2
   };
 }
 
@@ -760,7 +760,7 @@ function renderFocusTable(data) {
     } else if (onlyRegularPerformers) {
       emptyMessage = '📊 No hay ningún Promotor en categoría Regular con los filtros aplicados.';
     } else if (onlyRecurrentAgents) {
-      emptyMessage = '🔁 No hay ningún Promotor reincidente (2 o más meses) con los filtros aplicados.';
+      emptyMessage = '🔁 No hay ningún Promotor reincidente (últimos 2 o más meses seguidos) con los filtros aplicados.';
     }
     const totalCols = (monthsToDisplay.length * 2) + 3;
     tbody.innerHTML = `<tr><td colspan="${totalCols}" style="text-align:center; padding: 20px; font-weight: bold; color: #555;">${emptyMessage}</td></tr>`;
